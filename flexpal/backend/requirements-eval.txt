@@ -1,0 +1,10 @@
+# Evaluation-only dependencies, deliberately NOT in requirements.txt.
+#
+# ragas pulls langchain, datasets, pandas and pyarrow -- several hundred MB into
+# an image that would otherwise serve user traffic, for code that runs once a
+# week in a separate task. Keeping them apart keeps the serving image small,
+# its deploys fast, and its dependency surface close to what it actually imports.
+#
+# Installed on top of requirements.txt by Dockerfile.eval.
+ragas>=0.4,<0.5
+langchain-aws>=1.0,<2.0

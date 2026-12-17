@@ -1,0 +1,17 @@
+# The evaluation image: the serving image plus the RAGAS toolchain.
+#
+# Built FROM the application image so the pipeline under test is byte-for-byte
+# the one in production. Evaluating a separately-built copy would measure a
+# rebuild, not the deployment.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+USER root
+COPY requirements-eval.txt ./
+RUN pip install --no-cache-dir -r requirements-eval.txt
+USER app
+
+# No server here. The task is started with a command override; this default
+# makes a bare `docker run` do the obvious thing rather than launch uvicorn.
+ENTRYPOINT []
+CMD ["python", "-m", "app.cli", "ragas"]

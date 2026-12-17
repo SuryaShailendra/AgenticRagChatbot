@@ -1,0 +1,49 @@
+# FlexPal — local stack.
+#
+# For local runs only; ECS deployment is Terraform's job (infra/terraform).
+# AWS credentials are never baked into an image: the backend reads the host's
+# ~/.aws read-only, so `aws configure`, SSO and named profiles all work as-is.
+
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      # Unset rather than empty: botocore treats AWS_PROFILE="" as a profile
+      # named "" and fails with ProfileNotFound.
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+      BEDROCK_TIMEOUT_SECONDS: ${BEDROCK_TIMEOUT_SECONDS:-60}
+      EMBEDDING_BACKEND: ${EMBEDDING_BACKEND:-bedrock}
+      VECTOR_BACKEND: ${VECTOR_BACKEND:-local}
+      LOCAL_INDEX_PATH: /srv/data/index/flexpal
+      CLOUDWATCH_METRICS: ${CLOUDWATCH_METRICS:-false}
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:8080}
+    volumes:
+      - ${HOME}/.aws:/home/app/.aws:ro
+      # Keeps the ingested index across restarts.
+      - flexpal-index:/srv/data/index
+    expose:
+      - "8000"
+    # Uncomment to reach the API directly (e.g. /docs).
+    # ports:
+    #   - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Empty = same-origin; nginx forwards /api to the backend.
+        VITE_API_BASE_URL: ""
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  flexpal-index:

@@ -1,0 +1,84 @@
+# ============================================
+# FlexPal LLM routing configuration
+# ============================================
+# Maps task types -> model, trading cost against quality and latency.
+# Model IDs are Bedrock cross-region inference profile IDs and must be granted
+# under "Model access" in the Bedrock console for your AWS account.
+#
+#   aws bedrock list-inference-profiles \
+#     --query 'inferenceProfileSummaries[?contains(inferenceProfileId, `anthropic`)].inferenceProfileId' \
+#     --output text | tr '\t' '\n' | sort
+
+models:
+  default:
+    provider: bedrock
+    model_id: us.anthropic.claude-sonnet-4-6
+    max_tokens: 2000
+    effort: low
+
+  # Tried in order when the primary model fails (throttling, access, outage).
+  # Ordered newest/most capable first, then cheaper and more widely available.
+  fallback_chain:
+    - provider: bedrock
+      model_id: us.anthropic.claude-haiku-4-5-20251001-v1:0
+      max_tokens: 2000
+      # Empty on purpose: this model rejects adaptive thinking with HTTP 400,
+      # so a non-empty effort here would make the whole fallback chain useless.
+      effort: ""
+
+  routing:
+    # Answering from retrieved context. The user reads this output, so it gets
+    # the strongest model the account can reach.
+    rag_answer:
+      provider: bedrock
+      model_id: us.anthropic.claude-sonnet-4-6
+      max_tokens: 2000
+      effort: low
+      description: "Grounded answer generation over retrieved context"
+
+    # Summarising structured tool output. The facts arrive already correct,
+    # so this is formatting rather than reasoning and the cheap model is right.
+    jira_summary:
+      provider: bedrock
+      model_id: us.anthropic.claude-haiku-4-5-20251001-v1:0
+      max_tokens: 1000
+      effort: ""
+      description: "Summarising live Jira tool results"
+
+    # Turning a follow-up into a standalone query. Short in, short out, and the
+    # user never sees it — the cheapest capable model is right.
+    query_rewrite:
+      provider: bedrock
+      model_id: us.anthropic.claude-haiku-4-5-20251001-v1:0
+      max_tokens: 256
+      effort: ""
+      description: "Conversational query rewriting"
+
+# USD per 1,000 tokens. These are Anthropic list prices as a starting point —
+# Amazon Bedrock is partner-priced and bills separately. Verify against
+# https://aws.amazon.com/bedrock/pricing/ before trusting the cost figures.
+# A model absent from this map reports cost_usd = 0.0 rather than a guess.
+cost_per_1k_tokens:
+  us.anthropic.claude-opus-5-5:
+    input: 0.004
+    output: 0.020
+  us.anthropic.claude-sonnet-5-5:
+    input: 0.002
+    output: 0.010
+  us.anthropic.claude-haiku-5-5:
+    input: 0.0001
+    output: 0.0005
+  us.anthropic.claude-sonnet-4-6:
+    input: 0.003
+    output: 0.015
+  us.anthropic.claude-opus-4-5-20251101-v1:0:
+    input: 0.005
+    output: 0.025
+  us.anthropic.claude-haiku-4-5-20251001-v1:0:
+    input: 0.001
+    output: 0.005
+
+guardrails:
+  enabled: true
+  pii_detection: true
+  max_input_chars: 2000

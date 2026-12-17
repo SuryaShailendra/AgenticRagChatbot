@@ -1,0 +1,19 @@
+app_name    = "flexpal"
+environment = "dev"
+aws_region  = "us-east-1"
+
+image_tag     = "latest"
+task_cpu      = 1024
+task_memory   = 2048
+desired_count = 2
+min_capacity  = 2
+max_capacity  = 8
+
+# One NAT gateway instead of one per AZ. Halves egress cost, single point of
+# failure. Set false for production.
+single_nat_gateway = true
+
+# ~USD 700/month minimum. Leave false to run the local vector backend.
+enable_opensearch = false
+
+allowed_cors_origins = ["*"]
